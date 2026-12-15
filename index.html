@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Danse Squelette</title>
+<style>
+  body{margin:0;padding:16px;background:#20232b;color:#f2f3f5;font:16px system-ui,sans-serif}
+  h1{font-size:22px;margin:0 0 12px}
+  canvas{width:100%;max-height:65vh;object-fit:contain;background:#14161c;border-radius:8px}
+  .barre{display:flex;gap:8px;margin-top:12px}
+  button,label.btn{flex:1;padding:14px 8px;border:0;border-radius:8px;background:#ffd23f;color:#1b1b1b;font:600 15px system-ui;text-align:center}
+  button:disabled{opacity:.4}
+  input[type=file]{display:none}
+  #etat{min-height:1.4em;color:#b9c0cc}
+</style>
+</head>
+<body>
+  <h1>Danse Squelette</h1>
+  <canvas id="scene" width="360" height="640"></canvas>
+  <p id="etat">Chargement du modèle…</p>
+  <div class="barre">
+    <label class="btn">Choisir une vidéo<input id="fichier" type="file" accept="video/*"></label>
+    <button id="lecture" disabled>Pause</button>
+    <button id="fond" disabled>Cacher la vidéo</button>
+  </div>
+  <video id="video" playsinline muted loop style="position:fixed;width:1px;height:1px;opacity:0"></video>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
