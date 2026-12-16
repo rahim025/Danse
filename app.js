@@ -2,7 +2,7 @@ import { FilesetResolver, PoseLandmarker } from './vendor/vision_bundle.js';
 
 const $ = id => document.getElementById(id);
 const video = $('video'), canvas = $('scene'), ctx = canvas.getContext('2d');
-let detecteur, points = null, dernierTemps = -1, montrerVideo = true, url;
+let detecteur, images = [], horloge = 0, tour = 0, montrerVideo = true, url;
 
 async function charger() {
   const fichiers = await FilesetResolver.forVisionTasks('./vendor/wasm');
@@ -15,13 +15,52 @@ async function charger() {
   $('etat').textContent = 'Prêt. Choisis une vidéo avec une personne visible en entier.';
 }
 
+const IPS = 15; // images analysées par seconde de vidéo
+
+const aller = t => new Promise(ok => { video.onseeked = ok; video.currentTime = t; });
+
+async function analyser() {
+  const moi = ++tour;
+  const brut = [], total = Math.max(1, Math.floor(video.duration * IPS));
+  for (let i = 0; i < total; i++) {
+    await aller((i + 0.5) / IPS);
+    if (moi !== tour) return;
+    horloge += 1000 / IPS;
+    brut.push(detecteur.detectForVideo(video, horloge).landmarks[0] || null);
+    $('etat').textContent = 'Analyse : ' + Math.round(100 * (i + 1) / total) + ' %';
+    dessinerImage(brut[i]);
+  }
+  images = lisser(brut);
+  await aller(0);
+  $('lecture').disabled = $('fond').disabled = false;
+  $('etat').textContent = '';
+  video.play();
+}
+
+// Moyenne sur les images voisines (avant et après) : moins de tremblement, sans retard
+function lisser(brut) {
+  const poids = [1, 2, 3, 2, 1];
+  return brut.map((image, i) => image && image.map((_, j) => {
+    let x = 0, y = 0, n = 0;
+    poids.forEach((w, k) => {
+      const v = brut[i + k - 2];
+      if (v) { x += v[j].x * w; y += v[j].y * w; n += w; }
+    });
+    return { x: x / n, y: y / n };
+  }));
+}
+
+// Positions intermédiaires entre deux images analysées
 function dessiner() {
   requestAnimationFrame(dessiner);
-  if (!detecteur || video.readyState < 2) return;
-  if (video.currentTime !== dernierTemps) {
-    dernierTemps = video.currentTime;
-    points = detecteur.detectForVideo(video, performance.now()).landmarks[0] || null;
-  }
+  if (!images.length) return;
+  const t = Math.max(0, Math.min(images.length - 1, video.currentTime * IPS - 0.5));
+  const i = Math.floor(t), r = t - i;
+  const a = images[i], b = images[Math.min(i + 1, images.length - 1)];
+  dessinerImage(a && b ? a.map((p, j) => ({ x: p.x + (b[j].x - p.x) * r, y: p.y + (b[j].y - p.y) * r })) : a);
+}
+
+function dessinerImage(points) {
   const L = canvas.width, H = canvas.height;
   ctx.clearRect(0, 0, L, H);
   if (montrerVideo) ctx.drawImage(video, 0, 0, L, H);
@@ -47,16 +86,17 @@ $('fichier').onchange = e => {
   if (!f) return;
   if (url) URL.revokeObjectURL(url);
   url = URL.createObjectURL(f);
-  points = null; dernierTemps = -1;
+  tour++; images = [];
+  video.pause();
+  $('lecture').disabled = $('fond').disabled = true;
   video.src = url;
 };
 video.onloadeddata = () => {
   const echelle = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
   canvas.width = video.videoWidth * echelle;
   canvas.height = video.videoHeight * echelle;
-  $('lecture').disabled = $('fond').disabled = false;
-  $('etat').textContent = '';
-  video.play();
+  if (!detecteur) { $('etat').textContent = 'Le modèle charge encore, rechoisis la vidéo dans un instant.'; return; }
+  analyser().catch(e => $('etat').textContent = 'Analyse impossible : ' + e.message);
 };
 video.onerror = () => $('etat').textContent = 'Vidéo illisible. Essaie un fichier MP4.';
 video.onplay = () => $('lecture').textContent = 'Pause';
@@ -65,7 +105,6 @@ $('lecture').onclick = () => video.paused ? video.play() : video.pause();
 $('fond').onclick = () => {
   montrerVideo = !montrerVideo;
   $('fond').textContent = montrerVideo ? 'Cacher la vidéo' : 'Montrer la vidéo';
-  dernierTemps = -1;
 };
 
 charger().catch(e => $('etat').textContent = 'Le modèle n’a pas chargé : ' + e.message);
