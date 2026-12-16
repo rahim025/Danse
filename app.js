@@ -1,4 +1,5 @@
 import { FilesetResolver, PoseLandmarker } from './vendor/vision_bundle.js';
+import { dessinerMascotte } from './avatar.js';
 
 const $ = id => document.getElementById(id);
 const video = $('video'), canvas = $('scene'), ctx = canvas.getContext('2d');
@@ -26,7 +27,9 @@ async function analyser() {
     await aller((i + 0.5) / IPS);
     if (moi !== tour) return;
     horloge += 1000 / IPS;
-    brut.push(detecteur.detectForVideo(video, horloge).landmarks[0] || null);
+    brut.push(detecteur.detectForVideo(video, horloge));
+    const d = brut[i];
+    brut[i] = d.landmarks[0] ? [...d.landmarks[0], ...d.worldLandmarks[0]] : null;
     $('etat').textContent = 'Analyse : ' + Math.round(100 * (i + 1) / total) + ' %';
     dessinerImage(brut[i]);
   }
@@ -34,19 +37,20 @@ async function analyser() {
   await aller(0);
   $('lecture').disabled = $('fond').disabled = false;
   $('etat').textContent = '';
-  video.play();
+  video.muted = coupe;
+  video.play().catch(() => $('etat').textContent = 'Touche Lecture pour lancer la danse avec le son.');
 }
 
 // Moyenne sur les images voisines (avant et après) : moins de tremblement, sans retard
 function lisser(brut) {
   const poids = [1, 2, 3, 2, 1];
   return brut.map((image, i) => image && image.map((_, j) => {
-    let x = 0, y = 0, n = 0;
+    let x = 0, y = 0, z = 0, n = 0;
     poids.forEach((w, k) => {
       const v = brut[i + k - 2];
-      if (v) { x += v[j].x * w; y += v[j].y * w; n += w; }
+      if (v) { x += v[j].x * w; y += v[j].y * w; z += v[j].z * w; n += w; }
     });
-    return { x: x / n, y: y / n };
+    return { x: x / n, y: y / n, z: z / n };
   }));
 }
 
@@ -57,7 +61,7 @@ function dessiner() {
   const t = Math.max(0, Math.min(images.length - 1, video.currentTime * IPS - 0.5));
   const i = Math.floor(t), r = t - i;
   const a = images[i], b = images[Math.min(i + 1, images.length - 1)];
-  dessinerImage(a && b ? a.map((p, j) => ({ x: p.x + (b[j].x - p.x) * r, y: p.y + (b[j].y - p.y) * r })) : a);
+  dessinerImage(a && b ? a.map((p, j) => ({ x: p.x + (b[j].x - p.x) * r, y: p.y + (b[j].y - p.y) * r, z: p.z + (b[j].z - p.z) * r })) : a);
 }
 
 function dessinerImage(points) {
@@ -65,6 +69,7 @@ function dessinerImage(points) {
   ctx.clearRect(0, 0, L, H);
   if (montrerVideo) ctx.drawImage(video, 0, 0, L, H);
   if (!points) return;
+  dessinerMascotte(points.slice(33));
   ctx.lineWidth = Math.max(2, L / 120);
   ctx.strokeStyle = '#e8ebf0';
   for (const { start, end } of PoseLandmarker.POSE_CONNECTIONS) {
@@ -73,7 +78,7 @@ function dessinerImage(points) {
     ctx.lineTo(points[end].x * L, points[end].y * H);
     ctx.stroke();
   }
-  points.forEach((p, i) => {
+  points.slice(0, 33).forEach((p, i) => {
     ctx.fillStyle = i < 11 ? '#ff5fd2' : i % 2 ? '#2ee6e6' : '#5cf25c';
     ctx.beginPath();
     ctx.arc(p.x * L, p.y * H, ctx.lineWidth * 1.4, 0, Math.PI * 2);
@@ -99,8 +104,20 @@ video.onloadeddata = () => {
   analyser().catch(e => $('etat').textContent = 'Analyse impossible : ' + e.message);
 };
 video.onerror = () => $('etat').textContent = 'Vidéo illisible. Essaie un fichier MP4.';
-video.onplay = () => $('lecture').textContent = 'Pause';
+video.onplay = () => { $('lecture').textContent = 'Pause'; $('etat').textContent = ''; };
 video.onpause = () => $('lecture').textContent = 'Lecture';
+let coupe = false;
+$('son').onclick = () => {
+  coupe = !coupe;
+  video.muted = coupe;
+  $('son').textContent = coupe ? 'Remettre le son' : 'Couper le son';
+};
+$('vitesse').onclick = () => {
+  const v = video.playbackRate === 1 ? 0.5 : 1;
+  video.defaultPlaybackRate = video.playbackRate = v;
+  $('vitesse').textContent = v === 1 ? 'Vitesse 1×' : 'Vitesse 0,5×';
+};
+$('scene').onclick = () => document.querySelector('.plateau').classList.toggle('inverse');
 $('lecture').onclick = () => video.paused ? video.play() : video.pause();
 $('fond').onclick = () => {
   montrerVideo = !montrerVideo;
