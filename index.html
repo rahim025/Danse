@@ -42,6 +42,8 @@
     <button id="avatar" style="grid-column:span 2">Changer de coiffure</button>
   </div>
   <video id="video" playsinline muted loop style="position:fixed;width:1px;height:1px;opacity:0"></video>
+  <script>addEventListener("error", e => { const t = e.target && e.target.tagName === "SCRIPT" && e.target.src; document.getElementById("etat").textContent = t ? "Fichier introuvable : " + t.split("/").pop() : "Erreur : " + e.message; }, true);
+addEventListener("unhandledrejection", e => { document.getElementById("etat").textContent = "Erreur : " + (e.reason && e.reason.message || e.reason); });</script>
   <script type="module" src="app.js"></script>
   <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
 </body>

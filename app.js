@@ -1,7 +1,12 @@
 import { FilesetResolver, PoseLandmarker } from './vendor/vision_bundle.js';
-import { dessinerMascotte } from './avatar.js';
 
 const $ = id => document.getElementById(id);
+
+// La mascotte est chargée à part : si avatar.js manque, le squelette marche quand même
+let dessinerMascotte = () => {}, changerLook = () => {}, erreurAvatar = '';
+import('./avatar.js')
+  .then(m => { dessinerMascotte = m.dessinerMascotte; changerLook = m.changerLook; })
+  .catch(e => { erreurAvatar = 'avatar.js ne charge pas : ' + e.message; $('etat').textContent = erreurAvatar; });
 const video = $('video'), canvas = $('scene'), ctx = canvas.getContext('2d');
 let detecteur, images = [], horloge = 0, tour = 0, montrerVideo = true, url;
 
@@ -11,9 +16,10 @@ async function charger() {
     baseOptions: { modelAssetPath: './vendor/pose.task', delegate },
     runningMode: 'VIDEO', numPoses: 1
   });
-  try { detecteur = await PoseLandmarker.createFromOptions(fichiers, options('GPU')); }
+  const delai = ms => new Promise((_, non) => setTimeout(() => non(new Error('délai dépassé')), ms));
+  try { detecteur = await Promise.race([PoseLandmarker.createFromOptions(fichiers, options('GPU')), delai(8000)]); }
   catch { detecteur = await PoseLandmarker.createFromOptions(fichiers, options('CPU')); }
-  $('etat').textContent = 'Prêt. Choisis une vidéo avec une personne visible en entier.';
+  $('etat').textContent = 'Prêt. Choisis une vidéo avec une personne visible en entier.' + (erreurAvatar ? ' (' + erreurAvatar + ')' : '');
 }
 
 const IPS = 15; // images analysées par seconde de vidéo
@@ -117,6 +123,7 @@ $('vitesse').onclick = () => {
   video.defaultPlaybackRate = video.playbackRate = v;
   $('vitesse').textContent = v === 1 ? 'Vitesse 1×' : 'Vitesse 0,5×';
 };
+$('avatar').onclick = () => changerLook();
 $('scene').onclick = () => document.querySelector('.plateau').classList.toggle('inverse');
 $('lecture').onclick = () => video.paused ? video.play() : video.pause();
 $('fond').onclick = () => {
