@@ -13,7 +13,7 @@ jobs:
       - name: Preparer les fichiers hors ligne
         run: |
           mkdir -p www/vendor
-          cp index.html app.js www/
+          cp index.html ./*.js www/
           cp node_modules/@mediapipe/tasks-vision/vision_bundle.mjs www/vendor/vision_bundle.js
           cp -r node_modules/@mediapipe/tasks-vision/wasm www/vendor/wasm
           curl -fL -o www/vendor/pose.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task
